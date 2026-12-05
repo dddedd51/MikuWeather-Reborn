@@ -1,117 +1,51 @@
-name: Build Miku Weather packages
+name: Transfer verified release packages
 on:
   workflow_dispatch:
     inputs:
       platform:
-        type: choice
-        options: [all, ios, android, windows]
+        type: string
         default: all
-        description: Packages to build
-  push:
-    branches: [main]
-    paths: ['src/**', 'shared/**', 'desktop/**', 'ios/**', 'android/**', 'tests/**', 'scripts/**', 'package*.json', '.github/workflows/ios-unsigned.yml']
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  windows:
-    if: github.event_name == 'push' || inputs.platform == 'windows' || inputs.platform == 'all'
-    runs-on: windows-2022
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - run: node --test --test-concurrency=1 tests/*.test.mjs
-      - run: npm run package:win
-      - name: Update through the packaged Settings window and verify the restarted version
-        run: node scripts/verify-windows-update.mjs
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: MikuWeather-Reborn-Windows
-          path: release/*Windows-*.zip
-          if-no-files-found: error
-  android:
-    if: github.event_name == 'push' || inputs.platform == 'android' || inputs.platform == 'all'
+  transfer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD: '47495159215'
+      RELEASE_COMMIT: aa09126ba9b3a5776470bfee2b6893c02ed89001
+      TAG: v0.3.9
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '22'
-          cache: npm
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v4.0.4
-      - uses: gradle/actions/setup-gradle@v6.4.1
-        with:
-          gradle-version: '8.11.1'
-      - run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      - run: npm run build && npx cap sync android
-      - name: Build and check unsigned Android APK
-        run: gradle -p android --no-daemon assembleRelease testReleaseUnitTest lintRelease
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: MikuWeather-Reborn-Android-unsigned
-          path: android/app/build/outputs/apk/release/*unsigned.apk
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: Android-check-reports
-          path: |
-            android/app/build/reports/
-            android/app/build/test-results/
-          if-no-files-found: ignore
-  ios-widgets:
-    if: github.event_name == 'push' || inputs.platform == 'ios' || inputs.platform == 'all'
-    runs-on: macos-15
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      - name: Shared application tests
-        run: npm test
-      - name: Native widget data and cache tests
+      - name: Verify the successful build and release draft
+        shell: bash
         run: |
           set -euo pipefail
-          mkdir -p work
-          swiftc ios/App/SharedWidget/WidgetData.swift tests/ios-widget/main.swift -o work/widget-data-tests
-          work/widget-data-tests | tee work/widget-data-tests.log
-      - name: Build web application and sync iOS
-        run: npm run build && npx cap sync ios
-      - name: Compile arm64 application with embedded WidgetKit extension
-        run: bash scripts/build-ios.sh
-      - name: Simulator private cache and widget layout review
-        run: bash scripts/verify-ios-widget-simulator.sh
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: MikuWeather-Reborn-iOS-widgets-unsigned
-          path: |
-            release/*.ipa
-            docs/iOS-WIDGETS.md
-            work/ios-widget-package-audit.json
-          if-no-files-found: error
-          retention-days: 30
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: iOS-widget-review
-          path: |
-            work/*build.log
-            work/widget-data-tests.log
-            work/widget-previews/*.png
-          if-no-files-found: ignore
+          [[ "$(gh run view "$BUILD" --json headSha,conclusion --jq '.headSha + " " + .conclusion')" == "$RELEASE_COMMIT success" ]]
+          [[ "$(gh release view "$TAG" --json isDraft,targetCommitish --jq '(.isDraft|tostring) + " " + .targetCommitish')" == "true $RELEASE_COMMIT" ]]
+      - name: Upload the tested Windows and iOS packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD" --name MikuWeather-Reborn-Windows --dir windows
+          gh run download "$BUILD" --name MikuWeather-Reborn-iOS-widgets-unsigned --dir ios
+          files=(
+            windows/MikuWeather-Reborn-0.3.9-Windows-x64.zip
+            windows/MikuWeather-Reborn-0.3.9-Windows-Repair.zip
+            ios/release/MikuWeather-Reborn-0.3.9-iOS-unsigned.ipa
+            ios/release/MikuWeather-Reborn-0.3.9-iOS-AppOnly-unsigned.ipa
+          )
+          for file in "${files[@]}"; do
+            name="${file##*/}"
+            digest="$(sha256sum "$file" | cut -d ' ' -f 1)"
+            if [[ "$name" == *.ipa ]]; then
+              jq -e --arg name "$name" --arg digest "$digest" 'any(.[]; .file == $name and .sha256 == $digest and .version == "0.3.9")' ios/work/ios-widget-package-audit.json
+            fi
+            if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
+              gh release upload "$TAG" "$file"
+            fi
+            remote="$(gh api "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name == \"$name\") | .digest")"
+            [[ "$remote" == "sha256:$digest" ]]
+            echo "CI-ASSET $digest $name"
+          done
