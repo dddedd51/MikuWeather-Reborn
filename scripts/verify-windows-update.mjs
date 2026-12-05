@@ -62,6 +62,10 @@ try {
   }
   assert.match(fs.readFileSync(evidence,'utf8'),/proxy redirect and body passed/);
   assert.match(fs.readFileSync(evidence,'utf8'),/clicked install/);
+  if(process.env.GITHUB_ACTIONS==='true'){
+    assert.match(fs.readFileSync(evidence,'utf8'),/Windows startup on and off passed/);
+    console.log('Packaged Windows startup setting registered and removed the per-user login item.');
+  }
   assert.equal(JSON.parse(extractFile(path.join(target,'resources/app.asar'),'package.json')).version,version);
   assert.equal(JSON.parse(fs.readFileSync(path.join(profile,'desktop-pet.json'))).smokeMarker,'keep');
   console.log('Packaged Windows Settings update passed, including system proxy transport, restart, installed version and retained profile.');
@@ -108,6 +112,31 @@ function fixtureMain() {
         await wait("Boolean(document.querySelector('#check-update, [data-action=settings]'))");
         await view.executeJavaScript("if(!document.querySelector('#check-update'))document.querySelector('[data-action=settings]').click()");
         await wait("Boolean(document.querySelector('#check-update') && !document.querySelector('#check-update').disabled)");
+        if(process.env.GITHUB_ACTIONS==='true'){
+          const startupName='Miku Weather Reborn';
+          const hasLoginItem=()=>app.getLoginItemSettings().launchItems.some(item=>item.name===startupName&&item.scope==='user');
+          const toggleStartup=value=>view.executeJavaScript(`{
+            const select=document.querySelector('#startup-select');
+            select.value=${JSON.stringify(value)};
+            select.dispatchEvent(new Event('change',{bubbles:true}));
+          }`);
+          const startupIs=value=>`document.querySelector('#startup-select')?.value===${JSON.stringify(value)} && !document.querySelector('#startup-select').disabled`;
+          await wait(startupIs('off'));
+          if(hasLoginItem())throw Error('Startup entry exists before the test');
+          try {
+            await toggleStartup('on');
+            await wait(startupIs('on'));
+            if(!hasLoginItem()||!app.getLoginItemSettings().executableWillLaunchAtLogin)throw Error('Startup entry was not enabled');
+            await view.executeJavaScript("document.querySelector('#modal [data-action=close]').click(); document.querySelector('[data-action=settings]').click()");
+            await wait(startupIs('on'));
+            await toggleStartup('off');
+            await wait(startupIs('off'));
+            if(hasLoginItem())throw Error('Startup entry was not removed');
+            note('Windows startup on and off passed');
+          } finally {
+            if(hasLoginItem())app.setLoginItemSettings({name:startupName,openAtLogin:false});
+          }
+        }
         await view.executeJavaScript("document.querySelector('#check-update').click()");
         await wait("Boolean(document.querySelector('#install-update')?.offsetWidth && !document.querySelector('#install-update').disabled)");
         note('clicked install');

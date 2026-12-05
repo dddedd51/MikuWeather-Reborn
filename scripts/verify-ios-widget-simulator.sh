@@ -8,7 +8,7 @@ sim="$(xcrun simctl create MikuWidgetReview "$device_type" "$runtime")"
 xcrun simctl boot "$sim"
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
   -destination "platform=iOS Simulator,id=$sim" -derivedDataPath work/ios-sim \
-  CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=14 MARKETING_VERSION=0.3.8 build 2>&1 | tee work/ios-sim-build.log
+  CODE_SIGNING_ALLOWED=NO build 2>&1 | tee work/ios-sim-build.log
 xcrun simctl bootstatus "$sim" -b
 app="$PWD/work/ios-sim/Build/Products/Debug-iphonesimulator/App.app"
 if [[ -d "$app/Frameworks" ]]; then

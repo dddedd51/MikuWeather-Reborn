@@ -10,7 +10,7 @@ mkdir -p work release
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
   -destination 'generic/platform=iOS' -sdk iphoneos -derivedDataPath work/ios-derived \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
-  CURRENT_PROJECT_VERSION=14 MARKETING_VERSION="$version" build 2>&1 | tee work/ios-build.log
+  MARKETING_VERSION="$version" build 2>&1 | tee work/ios-build.log
 app=work/ios-derived/Build/Products/Release-iphoneos/App.app
 test -f "$app/App"
 test -f "$app/PlugIns/MikuWeatherWidgetExtension.appex/MikuWeatherWidgetExtension"

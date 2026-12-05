@@ -474,6 +474,36 @@
     "Always on top",
     "最前面に表示"
   ],
+  "开机自启动": [
+    "開機自動啟動",
+    "Start at sign-in",
+    "サインイン時に起動"
+  ],
+  "登录 Windows 后自动启动初音天气": [
+    "登入 Windows 後自動啟動初音天氣",
+    "Open Miku Weather automatically when you sign in to Windows.",
+    "Windows にサインインするとミク天気を自動で起動します。"
+  ],
+  "开启自启动": [
+    "啟用自動啟動",
+    "On",
+    "オン"
+  ],
+  "关闭自启动": [
+    "停用自動啟動",
+    "Off",
+    "オフ"
+  ],
+  "无法读取自启动状态": [
+    "無法讀取自動啟動狀態",
+    "Unavailable",
+    "状態を取得できません"
+  ],
+  "无法更改自启动设置": [
+    "無法更改自動啟動設定",
+    "Could not change the startup setting.",
+    "自動起動の設定を変更できませんでした。"
+  ],
   "让初音一直陪在屏幕上": [
     "讓初音一直陪在螢幕上",
     "Keep Miku on your screen",

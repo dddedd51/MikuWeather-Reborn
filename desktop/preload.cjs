@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('miku', {
   checkUpdate: () => ipcRenderer.invoke('update:check'),
+  getStartup: () => ipcRenderer.invoke('startup:get'),
+  setStartup: enabled => ipcRenderer.invoke('startup:set',enabled),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   onUpdateProgress: callback => ipcRenderer.on('update:progress',(_event,value)=>callback(value)),
   request: (kind, params) => ipcRenderer.invoke('weather:request', { kind, params }),

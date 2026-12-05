@@ -16,6 +16,12 @@ const ipClient=require('../shared/tencent-ip.cjs').createClient(config.tencent);
 const assets=path.join(__dirname,'../dist');
 const iconPath=path.join(assets,'assets/icon.ico');
 let pet,details,tray,quitting=false,drag=null,state={},statePath;
+const startupName='Miku Weather Reborn';
+function startsAtLogin(){
+  return app.getLoginItemSettings().launchItems.some(
+    item=>item.name===startupName&&item.scope==='user'&&item.enabled&&item.args.length===0
+  );
+}
 const defaultCity={id:'101280601',name:'深圳',adm1:'广东',country:'中国',lat:22.55,lon:114.06,tz:'Asia/Shanghai'};
 function log(message){const line=new Date().toISOString()+' '+message+'\n';try{fs.appendFileSync(path.join(path.dirname(process.execPath),'miku-startup.log'),line);}catch{}try{const dir=app.getPath('userData');fs.mkdirSync(dir,{recursive:true});fs.appendFileSync(path.join(dir,'startup.log'),line);}catch{}}
 app.on('child-process-gone',(_event,detail)=>log('child process '+JSON.stringify(detail)));
@@ -94,6 +100,17 @@ else{
       }catch(e){log('update check unavailable');}
     },6000);
     ipcMain.handle('update:check',event=>{if(!trusted(event)||event.sender!==details?.webContents)throw Error('Denied');return updater.check(app);});
+    ipcMain.handle('startup:get',event=>{
+      if(!trusted(event)||event.sender!==details?.webContents)throw Error('Denied');
+      if(process.platform!=='win32'||!app.isPackaged)return null;
+      return startsAtLogin();
+    });
+    ipcMain.handle('startup:set',(event,enabled)=>{
+      if(!trusted(event)||event.sender!==details?.webContents||process.platform!=='win32'||!app.isPackaged||typeof enabled!=='boolean')throw Error('Denied');
+      app.setLoginItemSettings({name:startupName,openAtLogin:enabled,enabled});
+      if(startsAtLogin()!==enabled)throw Error('Could not update the Windows startup setting');
+      return enabled;
+    });
     ipcMain.handle('update:install',event=>{if(!trusted(event)||event.sender!==details?.webContents)throw Error('Denied');return updater.install(app,p=>{if(!event.sender.isDestroyed())event.sender.send('update:progress',p);},()=>{quitting=true;});});
     ipcMain.handle('weather:request',async(event,input)=>{
       if(!trusted(event))return {ok:false,code:'DENIED',message:'请求被拒绝'};

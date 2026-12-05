@@ -128,6 +128,30 @@ function syncCompanion() {
 }
 function pickCity(c) { if(!saved.some(s=>s.id===c.id)) { saved.push(c); save('miku:cities',saved); } city=c; save('miku:selected',c.id); syncCompanion(); localizeCities(); closeDialog(); loadWeather(); }
 function closeDialog() { searchEpoch++;locationEpoch++;locating=false;cancelLocation();dialogName=''; $('#modal')?.close(); }
+let startupChange;
+function bindStartupSetting(select) {
+  const showState=async request=>{
+    try {
+      const enabled=await request;
+      if(enabled===null){select.closest('.setting-row').remove();return;}
+      select.value=enabled?'on':'off';
+      select.disabled=false;
+    } catch {
+      select.value='';
+      select.options[0].textContent=t('无法读取自启动状态');
+    }
+  };
+  select.onchange=async()=>{
+    select.disabled=true;
+    startupChange=window.miku.setStartup(select.value==='on').catch(()=>{
+      toast(t('无法更改自启动设置'));
+      return window.miku.getStartup();
+    });
+    await showState(startupChange);
+    startupChange=null;
+  };
+  showState(startupChange||window.miku.getStartup());
+}
 function showDialog(name) {
   dialogName=name;
   const title=name==='search'?'去看看另一座城':name==='settings'?'让天气，更合心意':name==='about'?'初音天气 · Reborn':'天气详情';
@@ -144,6 +168,8 @@ function showDialog(name) {
   } else if(name==='settings') {
     box.innerHTML+=`<div class="setting-row"><span>语言<small>立即生效，并同步桌宠与小组件</small></span><select id="language-select" aria-label="语言" data-no-i18n>${Object.entries(languages).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></div>`;
     box.innerHTML+=`<div class="setting-row"><span>外观<small>为你的每一天换个颜色</small></span><select id="theme-select" aria-label="外观主题"><option value="dark">深海绿</option><option value="light">薄荷白</option><option value="system">跟随系统</option></select></div><div class="setting-row"><span>温度单位</span><select id="unit-select" aria-label="温度单位"><option value="C">摄氏度 °C</option><option value="F">华氏度 °F</option></select></div>${desktop?'<div class="setting-row"><span>桌面置顶<small>让初音一直陪在屏幕上</small></span><button class="secondary" data-action="pin">切换置顶</button></div>':''}<h3 class="settings-subtitle">管理城市</h3>${saved.map(c=>`<div class="manage-city"><span>${cityField(c,'name')}</span><button data-remove="${esc(c.id)}" ${saved.length===1?'disabled':''}>移除</button></div>`).join('')}<div class="settings-note">每 15 分钟自动更新。网络中断时保留最近一次天气，并标明缓存状态。无需填写 API 密钥。</div><button class="secondary" data-action="demo">${demo?'返回实时天气':'查看界面演示'}</button>`;
+    if(desktop) $('#unit-select').closest('.setting-row').insertAdjacentHTML('afterend',
+      '<div class="setting-row"><span><label for="startup-select">开机自启动</label><small id="startup-hint">登录 Windows 后自动启动初音天气</small></span><select id="startup-select" aria-describedby="startup-hint" disabled><option value="" disabled>—</option><option value="off">关闭自启动</option><option value="on">开启自启动</option></select></div>');
     if(android) box.innerHTML+=widgetSettings(prefs,displayCity(city),data);
     if(iosWidgetEmbedded)box.innerHTML+=`<h3 class="settings-subtitle">iPhone 桌面小组件</h3><p class="modal-hint">添加「初音天气」后，长按小组件并选择「编辑小组件」。输入城市名，或粘贴下方配置码使用当前城市和偏好。</p><p class="modal-hint">小组件由 iOS 安排刷新，断网时保留最近数据并标注缓存；时钟按分钟更新，无需每分钟联网。</p><label class="modal-hint" for="widget-code">小组件配置码</label><input id="widget-code" data-no-i18n readonly value="${esc(widgetCode({...city,displayName:displayCity(city).name},prefs))}"><button class="secondary" id="copy-widget-code">复制配置码</button>`;
     box.innerHTML+=updatePanel();
@@ -155,6 +181,7 @@ function showDialog(name) {
       catch { field.focus(); field.select(); toast('请长按选中的配置码并复制'); }
     });
     bindWidgetSettings(box,prefs,()=>{save('miku:prefs',prefs);syncCompanion();});bindUpdates(box);
+    if(desktop)bindStartupSetting($('#startup-select'));
     $('#language-select').value=getLanguage(); $('#theme-select').value=prefs.theme; $('#unit-select').value=prefs.unit;
   } else if(name==='about') {
     box.innerHTML+=`${artImg('100','about-miku')}<p>把熟悉的初音天气，带回每一天。</p><p>这是 <a href="https://github.com/lzcapp/MikuWeather_Windows" target="_blank" rel="noreferrer">lzcapp / MikuWeather_Windows</a> 的非官方重制版，延续原作的天气插画与陪伴感。</p><p>原作者：RainySummer / lzcapp<br>天气数据：<a href="https://www.qweather.com/" target="_blank" rel="noreferrer">和风天气 QWeather</a><br>版本：${pkg.version} · Windows / Android / iOS</p><p>角色插画沿用原仓库资源，角色及素材权利属于各自权利人。本项目与角色权利人无官方关联。</p><details><summary>原作许可证 · Anti-996</summary><pre id="license-text">正在读取…</pre></details><p class="modal-hint">城市列表与天气缓存保存在本机。Android 和 Windows 的 IP 定位仅主动点击后请求，服务端将当前网络的公网 IP 交给腾讯匹配大致城市，应用不保存 IP；VPN、代理或运营商出口可能影响结果。系统主动定位在本机匹配附近城市，定位坐标不上传、不留存；天气请求经 Cloudflare 代理发送所选城市的公开中心坐标，服务凭据只保存在服务端。本地城市库来自和风官方城市列表，主要覆盖中国城市及区县。不后台定位，不记录轨迹。系统定位服务自身的数据处理由系统控制。无账号、无广告。</p>`;

@@ -2,12 +2,17 @@ from pathlib import Path
 import hashlib
 import json
 import plistlib
+import re
 import struct
 import sys
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
 version = json.loads((root / 'package.json').read_text())['version']
+project = (root / 'ios/App/App.xcodeproj/project.pbxproj').read_text()
+build_versions = set(re.findall(r'CURRENT_PROJECT_VERSION = (\d+);', project))
+assert len(build_versions) == 1, build_versions
+build_version = build_versions.pop()
 for ent in (root / 'ios/App').rglob('*.entitlements'):
     assert 'com.apple.security.application-groups' not in plistlib.loads(ent.read_bytes()), ent
 
@@ -27,7 +32,7 @@ def inspect(file, has_widget):
         for folder, bundle_id in targets:
             info = plistlib.loads(archive.read(folder + 'Info.plist'))
             assert info['CFBundleIdentifier'] == bundle_id
-            assert info['CFBundleShortVersionString'] == version and info['CFBundleVersion'] == '14'
+            assert info['CFBundleShortVersionString'] == version and info['CFBundleVersion'] == build_version
             exe = folder + info['CFBundleExecutable']
             binary = archive.read(exe)
             assert struct.unpack_from('<II', binary) == (0xfeedfacf, 0x100000c)
