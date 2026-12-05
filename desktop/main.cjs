@@ -17,8 +17,10 @@ const assets=path.join(__dirname,'../dist');
 const iconPath=path.join(assets,'assets/icon.ico');
 let pet,details,tray,quitting=false,drag=null,state={},statePath;
 const startupName='Miku Weather Reborn';
+// Electron parses the Windows lookup path as a command line.
+const startupOptions={path:`"${process.execPath}"`};
 function startsAtLogin(){
-  return app.getLoginItemSettings().launchItems.some(
+  return app.getLoginItemSettings(startupOptions).launchItems.some(
     item=>item.name===startupName&&item.scope==='user'&&item.enabled&&item.args.length===0
   );
 }
@@ -107,7 +109,7 @@ else{
     });
     ipcMain.handle('startup:set',(event,enabled)=>{
       if(!trusted(event)||event.sender!==details?.webContents||process.platform!=='win32'||!app.isPackaged||typeof enabled!=='boolean')throw Error('Denied');
-      app.setLoginItemSettings({name:startupName,openAtLogin:enabled,enabled});
+      app.setLoginItemSettings({...startupOptions,name:startupName,openAtLogin:enabled,enabled});
       if(startsAtLogin()!==enabled)throw Error('Could not update the Windows startup setting');
       return enabled;
     });

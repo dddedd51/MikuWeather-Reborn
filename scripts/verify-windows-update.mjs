@@ -113,8 +113,9 @@ function fixtureMain() {
         await view.executeJavaScript("if(!document.querySelector('#check-update'))document.querySelector('[data-action=settings]').click()");
         await wait("Boolean(document.querySelector('#check-update') && !document.querySelector('#check-update').disabled)");
         if(process.env.GITHUB_ACTIONS==='true'){
-          const startupName='Miku Weather Reborn';
-          const hasLoginItem=()=>app.getLoginItemSettings().launchItems.some(item=>item.name===startupName&&item.scope==='user');
+          const startupOptions={name:'Miku Weather Reborn',path:`"${process.execPath}"`};
+          const startupSettings=()=>app.getLoginItemSettings(startupOptions);
+          const hasLoginItem=()=>startupSettings().launchItems.some(item=>item.name===startupOptions.name&&item.scope==='user');
           const toggleStartup=value=>view.executeJavaScript(`{
             const select=document.querySelector('#startup-select');
             select.value=${JSON.stringify(value)};
@@ -126,7 +127,7 @@ function fixtureMain() {
           try {
             await toggleStartup('on');
             await wait(startupIs('on'));
-            if(!hasLoginItem()||!app.getLoginItemSettings().executableWillLaunchAtLogin)throw Error('Startup entry was not enabled');
+            if(!hasLoginItem()||!startupSettings().executableWillLaunchAtLogin)throw Error('Startup entry was not enabled');
             await view.executeJavaScript("document.querySelector('#modal [data-action=close]').click(); document.querySelector('[data-action=settings]').click()");
             await wait(startupIs('on'));
             await toggleStartup('off');
@@ -134,7 +135,7 @@ function fixtureMain() {
             if(hasLoginItem())throw Error('Startup entry was not removed');
             note('Windows startup on and off passed');
           } finally {
-            if(hasLoginItem())app.setLoginItemSettings({name:startupName,openAtLogin:false});
+            app.setLoginItemSettings({...startupOptions,openAtLogin:false});
           }
         }
         await view.executeJavaScript("document.querySelector('#check-update').click()");
