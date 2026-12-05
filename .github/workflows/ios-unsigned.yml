@@ -25,6 +25,7 @@ jobs:
           [[ "$(gh run view "$BUILD" --json headSha,conclusion --jq '.headSha + " " + .conclusion')" == "$RELEASE_COMMIT success" ]]
           [[ "$(gh release view "$TAG" --json isDraft,targetCommitish --jq '(.isDraft|tostring) + " " + .targetCommitish')" == "true $RELEASE_COMMIT" ]]
       - name: Upload the tested Windows and iOS packages
+        if: inputs.platform == 'all'
         shell: bash
         run: |
           set -euo pipefail
@@ -49,3 +50,18 @@ jobs:
             [[ "$remote" == "sha256:$digest" ]]
             echo "CI-ASSET $digest $name"
           done
+      - name: Transfer the Android build to the private draft for signing
+        if: inputs.platform == 'android-relay'
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD" --name MikuWeather-Reborn-Android-unsigned --dir android
+          mapfile -t packages < <(find android -type f -name '*-unsigned.apk')
+          [[ "${#packages[@]}" == 1 ]]
+          name=MikuWeather-Reborn-0.3.9-CI-unsigned.apk
+          cp "${packages[0]}" "$name"
+          gh release upload "$TAG" "$name"
+          digest="$(sha256sum "$name" | cut -d ' ' -f 1)"
+          remote="$(gh api "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name == \"$name\") | .digest")"
+          [[ "$remote" == "sha256:$digest" ]]
+          echo "CI-ASSET $digest $name"
